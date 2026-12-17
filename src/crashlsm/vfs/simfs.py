@@ -1,110 +1,108 @@
 
-from dataclasses import dataclass, field
 import hashlib
 from collections.abc import Iterable, Mapping
+from dataclasses import dataclass, field
+
 from crashlsm.vfs.interface import FileId
-from collections.abc import Mapping
 from crashlsm.vfs.models import POSIX_WEAK, Filler, PersistenceModel
 
 SECTOR = 512
 
-@dataclass(frozen = True)
+@dataclass(frozen=True)
 class Op:
-    kind : str
-    name : str = ""
-    dst : str = ""
-    file : int = -1
-    data : bytes = b""
-    size : int = 0
+    kind: str
+    name: str = ""
+    dst: str = ""
+    file: int = -1
+    data: bytes = b""
+    size: int = 0
 
-@dataclass(frozen = True)
+@dataclass(frozen=True)
 class NamespaceChange:
-    kind : str
-    name : str
-    file : FileId
-    dst : str = ""
+    kind: str
+    name: str
+    file: FileId
+    dst: str = ""
 
-    def apply(self, names : dict[str, FileId]) -> None:
+    def apply(self, names: dict[str, FileId]) -> None:
         if self.kind == "create":
             names[self.name] = self.file
         elif self.kind == "unlink":
             names.pop(self.name, None)
-        else:
+        elif self.kind == "rename":
             if names.get(self.name) == self.file:
                 del names[self.name]
             names[self.dst] = self.file
+        else:
+            raise ValueError(f"Unknown namespace change kind: {self.kind}")
 
-@dataclass(frozen = True, order = True)
+@dataclass(frozen=True, order=True)
 class Slot:
     kind: str
     file: int = -1
-    index : int = -1
-Choice = Mapping[Slot, int]
+    index: int = -1
 
 
-@dataclass(frozen=True, order = True)
-class Slot:
-    kind : str
-    file : int = -1
-    index : int = -1
 Choice = Mapping[Slot, int]
 
 
 
 @dataclass
 class _File:
-    volatile : bytearray = field(default_factory = bytearray)
-    durable : bytes = b""
-    sizes : list[int] = field(default_factory =lambda:[0])
-    versions : dict[int, list[bytes]] = field(default_factory = dict)
+    volatile: bytearray = field(default_factory=bytearray)
+    durable: bytes = b""
+    sizes: list[int] = field(default_factory=lambda: [0])
+    versions: dict[int, list[bytes]] = field(default_factory=dict)
 
     def sync(self) -> None:
         self.durable = bytes(self.volatile)
         self.sizes = [len(self.durable)]
         self.versions = {}
 
-    def record(self, start: int, end : int) -> None:
+    def record(self, start: int, end: int) -> None:
         _push(self.sizes, len(self.volatile))
         for sector in range(start // SECTOR, (end + SECTOR - 1) // SECTOR):
-              low = sector * SECTOR
-              now = bytes(self.volatile[low: low + SECTOR])
-              synced = self.durable[low : low + SECTOR]
-              if sector in self.versions:
-                  _push(self.versions[sector], now)
-              elif now != synced:
-                  self.versions[sector] = [synced , now]
+            low = sector * SECTOR
+            now = bytes(self.volatile[low : low + SECTOR])
+            synced = self.durable[low : low + SECTOR]
+            if sector in self.versions:
+                _push(self.versions[sector], now)
+            elif now != synced:
+                self.versions[sector] = [synced, now]
 
-def _push[T](history : list[T], value : T) -> None:
+
+def _push[T](history: list[T], value: T) -> None:
     if value in history[1:]:
         del history[history.index(value, 1)]
     if history[-1] != value:
         history.append(value)
 
-def _filler(model : PersistenceModel,file : int, sector : int) -> bytes:
-    if model.filler is Filler.ZEROS:
-        return bytes (SECTOR)
-    return hashlib.shake_256(f"{file} : {sector}".encode()).digest(SECTOR)
 
+def _filler(model: PersistenceModel, file: int, sector: int) -> bytes:
+    if model.filler is Filler.ZEROS:
+        return bytes(SECTOR)
+    return hashlib.shake_256(f"{file}: {sector}".encode()).digest(SECTOR)
 
 
 class SimFS:
     def __init__(
-            self, model : PersistenceModel = POSIX_WEAK, files : Mapping[str, bytes] | None = None
-
+        self,
+        model: PersistenceModel = POSIX_WEAK,
+        files: Mapping[str, bytes] | None = None,
     ) -> None:
         self.model = model
         self.initial = dict(files or {})
-        self.trace : list[Op] = []
-        self._files : dict[FileId, _File] = {}
-        self._names : dict[str, FileId] = {}
+        self.trace: list[Op] = []
+        self._files: dict[FileId, _File] = {}
+        self._names: dict[str, FileId] = {}
         for name, content in sorted(self.initial.items()):
             file = FileId(len(self._files))
             self._files[file] = _File(bytearray(content), bytes(content), [len(content)])
             self._names[name] = file
         self._durable_names = dict(self._names)
-        self._pending : list[NamespaceChange] = []
+        self._pending: list[NamespaceChange] = []
 
-    def create(self, name :str) -> FileId:
+    def create(self, name: str) -> FileId:
         if not name or "/" in name:
             raise ValueError(f"Invalid name: {name!r}")
         if name in self._names:
@@ -121,7 +119,7 @@ class SimFS:
             raise FileNotFoundError(name)
         return self._names[name]
 
-    def append(self, file: FileId, data : bytes) -> None:
+    def append(self, file: FileId, data: bytes) -> None:
         state = self._files[file]
         start = len(state.volatile)
         state.volatile += data
@@ -131,7 +129,7 @@ class SimFS:
         if self.model.immediate:
             state.sync()
 
-    def pread(self, file : FileId, offset: int, length : int) -> bytes:
+    def pread(self, file: FileId, offset: int, length: int) -> bytes:
         if offset < 0 or length < 0:
             raise ValueError("offset and length must be non-negative")
         return bytes(self._files[file].volatile[offset : offset + length])
@@ -155,7 +153,7 @@ class SimFS:
         if self.model.immediate:
             state.sync()
 
-    def fsync(self, file : FileId) -> None:
+    def fsync(self, file: FileId) -> None:
         self._files[file].sync()
         self.trace.append(Op("fsync", file = file))
 
@@ -164,7 +162,7 @@ class SimFS:
         self._pending = []
         self.trace.append(Op("fsync_dir"))
 
-    def rename(self, src : str, dst: str)-> None:
+    def rename(self, src: str, dst: str) -> None:
         if not dst or "/" in dst:
             raise ValueError(f"invalid file name: {dst!r}")
         file = self.open(src)
@@ -184,14 +182,14 @@ class SimFS:
     def listdir(self) -> list[str]:
         return sorted(self._names)
 
-    def _change(self, change : NamespaceChange) -> None:
+    def _change(self, change: NamespaceChange) -> None:
         if self.model.immediate:
             change.apply(self._durable_names)
         else:
             self._pending.append(change)
 
     def trace_hash(self) -> str:
-        digest = hashlib.sha256(repr(sorted(self.initial.itmes())).encode())
+        digest = hashlib.sha256(repr(sorted(self.initial.items())).encode())
         for op in self.trace:
             digest.update(repr(op).encode())
         return digest.hexdigest()
@@ -201,7 +199,7 @@ class SimFS:
         cls,
         ops: Iterable[Op],
         model: PersistenceModel = POSIX_WEAK,
-        files: Mapping[str, bytes]| None = None,
+        files: Mapping[str, bytes] | None = None,
     ) -> "SimFS":
         fs = cls(model, files)
         for op in ops:
@@ -223,5 +221,66 @@ class SimFS:
                     fs.unlink(op.name)
                 case _:
                     raise ValueError(f"Unknown operation kind: {op.kind}")
+        return fs
 
-#Crashes
+    def slots(self) -> dict[Slot, int]:
+        slots: dict[Slot, int] = {}
+        if self._pending:
+            if self.model.ordered_namespace:
+                slots[Slot("name")] = len(self._pending) + 1
+            else:
+                slots.update(
+                    {Slot("name", index=i): 2 for i in range(len(self._pending))}
+                )
+
+        reachable = set(self._durable_names.values()) | {
+            change.file for change in self._pending
+        }
+        for file in sorted(reachable):
+            state = self._files[file]
+            if len(state.sizes) > 1:
+                slots[Slot("size", file)] = len(state.sizes)
+            for sector, history in sorted(state.versions.items()):
+                if len(history) > 1:
+                    slots[Slot("sector", file, sector)] = len(history)
+        return slots
+
+    def nothing_persisted(self) -> dict[Slot, int]:
+        return dict.fromkeys(self.slots(), 0)
+
+    def everything_persisted(self) -> dict[Slot, int]:
+        return {slot: count - 1 for slot, count in self.slots().items()}
+
+    def crash_image(self, choice: Choice) -> dict[str, bytes]:
+        slots = self.slots()
+        if choice.keys() != slots.keys():
+            raise ValueError("choice must decide every pending slot and no others")
+        if any(not 0 <= choice[slot] < count for slot, count in slots.items()):
+            raise ValueError("Choice option out of range")
+
+        names = dict(self._durable_names)
+        for i, change in enumerate(self._pending):
+            if self.model.ordered_namespace:
+                persisted = i < choice[Slot("name")]
+            else:
+                persisted = choice[Slot("name", index=i)] == 1
+            if persisted:
+                change.apply(names)
+        return {
+            name: self._content(file, choice)
+            for name, file in sorted(names.items())
+        }
+
+    def _content(self, file: FileId, choice: Choice) -> bytes:
+        state = self._files[file]
+        size = state.sizes[choice.get(Slot("size", file), 0)]
+        out = bytearray()
+        for sector in range((size + SECTOR - 1) // SECTOR):
+            history = state.versions.get(sector)
+            if history is None:
+                data = state.durable[sector * SECTOR : (sector + 1) * SECTOR]
+            else:
+                data = history[choice.get(Slot("sector", file, sector), 0)]
+            filler = _filler(self.model, file, sector)
+            out.extend(data + filler[len(data) :])
+        return bytes(out[:size])
