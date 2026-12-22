@@ -1,4 +1,3 @@
-
 import hashlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
@@ -8,6 +7,7 @@ from crashlsm.vfs.models import POSIX_WEAK, Filler, PersistenceModel
 
 SECTOR = 512
 
+
 @dataclass(frozen=True)
 class Op:
     kind: str
@@ -16,6 +16,7 @@ class Op:
     file: int = -1
     data: bytes = b""
     size: int = 0
+
 
 @dataclass(frozen=True)
 class NamespaceChange:
@@ -36,6 +37,7 @@ class NamespaceChange:
         else:
             raise ValueError(f"Unknown namespace change kind: {self.kind}")
 
+
 @dataclass(frozen=True, order=True)
 class Slot:
     kind: str
@@ -44,7 +46,6 @@ class Slot:
 
 
 Choice = Mapping[Slot, int]
-
 
 
 @dataclass
@@ -110,7 +111,7 @@ class SimFS:
         file = FileId(len(self._files))
         self._files[file] = _File()
         self._names[name] = file
-        self.trace.append(Op("create", name = name))
+        self.trace.append(Op("create", name=name))
         self._change(NamespaceChange("create", name, file))
         return file
 
@@ -123,7 +124,7 @@ class SimFS:
         state = self._files[file]
         start = len(state.volatile)
         state.volatile += data
-        self.trace.append(Op("append", file = file, data = bytes(data)))
+        self.trace.append(Op("append", file=file, data=bytes(data)))
         if data:
             state.record(start, len(state.volatile))
         if self.model.immediate:
@@ -155,7 +156,7 @@ class SimFS:
 
     def fsync(self, file: FileId) -> None:
         self._files[file].sync()
-        self.trace.append(Op("fsync", file = file))
+        self.trace.append(Op("fsync", file=file))
 
     def fsync_dir(self) -> None:
         self._durable_names = dict(self._names)
@@ -166,7 +167,7 @@ class SimFS:
         if not dst or "/" in dst:
             raise ValueError(f"invalid file name: {dst!r}")
         file = self.open(src)
-        self.trace.append(Op("rename", name = src, dst = dst))
+        self.trace.append(Op("rename", name=src, dst=dst))
         if src == dst:
             return
         del self._names[src]
@@ -176,7 +177,7 @@ class SimFS:
     def unlink(self, name: str) -> None:
         file = self.open(name)
         del self._names[name]
-        self.trace.append(Op("unlink", name = name))
+        self.trace.append(Op("unlink", name=name))
         self._change(NamespaceChange("unlink", name, file))
 
     def listdir(self) -> list[str]:
@@ -229,13 +230,9 @@ class SimFS:
             if self.model.ordered_namespace:
                 slots[Slot("name")] = len(self._pending) + 1
             else:
-                slots.update(
-                    {Slot("name", index=i): 2 for i in range(len(self._pending))}
-                )
+                slots.update({Slot("name", index=i): 2 for i in range(len(self._pending))})
 
-        reachable = set(self._durable_names.values()) | {
-            change.file for change in self._pending
-        }
+        reachable = set(self._durable_names.values()) | {change.file for change in self._pending}
         for file in sorted(reachable):
             state = self._files[file]
             if len(state.sizes) > 1:
@@ -266,10 +263,7 @@ class SimFS:
                 persisted = choice[Slot("name", index=i)] == 1
             if persisted:
                 change.apply(names)
-        return {
-            name: self._content(file, choice)
-            for name, file in sorted(names.items())
-        }
+        return {name: self._content(file, choice) for name, file in sorted(names.items())}
 
     def _content(self, file: FileId, choice: Choice) -> bytes:
         state = self._files[file]
