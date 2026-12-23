@@ -2,6 +2,8 @@ import struct
 import zlib
 from dataclasses import dataclass
 
+from crashlsm.vfs.interface import VFS, FileId
+
 _CRC = struct.Struct("<I")
 _FIELDS = struct.Struct("<IQI")
 _PAYLOAD = struct.Struct("<BI")
@@ -56,6 +58,36 @@ def decode(data: bytes, offset: int) -> tuple[Record, int]:
         raise BadRecord("malformed payload", end)
     value = payload[key_end:] if kind == _PUT else None
     return Record(seq, payload[_PAYLOAD.size : key_end], value), end
+
+
+def open_log(fs: VFS, name: str) -> FileId:
+    if name in fs.listdir():
+        return fs.open(name)
+    log = fs.create(name)
+    fs.fsync_dir()
+    return log
+
+
+def append_record(fs: VFS, log: FileId, record: Record, *, sync: bool = False) -> None:
+    fs.append(log, encode(record))
+    if sync:
+        fs.fsync(log)
+
+
+def replay(fs: VFS, log: FileId) -> list[Record]:
+    data = fs.pread(log, 0, fs.size(log))
+    records: list[Record] = []
+    offset = 0
+    while offset < len(data):
+        try:
+            record, end = decode(data, offset)
+        except BadRecord:
+            fs.truncate(log, offset)
+            fs.fsync(log)
+            break
+        records.append(record)
+        offset = end
+    return records
 
 
 decod = decode
