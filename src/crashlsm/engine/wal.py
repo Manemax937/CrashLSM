@@ -83,10 +83,10 @@ def replay(fs: VFS, log: FileId) -> list[Record]:
             record, end = decode(data, offset)
         except BadRecord:
             fs.truncate(log, offset)
-            fs.fsync(log)
             break
         records.append(record)
         offset = end
+    fs.fsync(log)
     return records
 
 
