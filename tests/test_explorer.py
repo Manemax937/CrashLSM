@@ -1,14 +1,12 @@
 import pytest
 
-from crashlsm.engine import db as db_module
+from crashlsm.engine.bugs import planted
 from crashlsm.engine.db import DB
-from crashlsm.engine.wal import Record, append_record
 from crashlsm.explore.crash_points import crash_points, run_workload
 from crashlsm.explore.explorer import explore
 from crashlsm.explore.images import choices, total
 from crashlsm.explore.oracle import check
 from crashlsm.explore.workload import Write, generate
-from crashlsm.vfs.interface import VFS, FileId
 from crashlsm.vfs.models import ADVERSARIAL, POSIX_WEAK, PersistenceModel
 from crashlsm.vfs.simfs import SECTOR, SimFS
 
@@ -61,20 +59,15 @@ def test_random_workloads_pass_on_the_correct_database(model: PersistenceModel) 
         assert report.failures == [], seed
 
 
-def test_a_failure_can_be_rebuilt_from_its_crash_point_and_choice(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    def forgetful(fs: VFS, file: FileId, record: Record, *, sync: bool) -> None:
-        append_record(fs, file, record, sync=False)
-
-    monkeypatch.setattr(db_module, "append_record", forgetful)
+def test_a_failure_can_be_rebuilt_from_its_crash_point_and_choice() -> None:
     workload = generate(3, 8)
-    report = explore(workload, POSIX_WEAK)
-    assert report.failures
-    points = list(crash_points(run_workload(workload, POSIX_WEAK)))
-    keys = sorted({write.key for write in workload})
-    for failure in report.failures:
-        point = points[failure.crash_point]
-        db = DB.open(SimFS(POSIX_WEAK, point.disk.crash_image(failure.choice)))
-        state = {key: db.get(key) for key in keys}
-        assert check(workload, point.issued, point.synced, state) == failure.violation
+    with planted("M1"):
+        report = explore(workload, POSIX_WEAK)
+        assert report.failures
+        points = list(crash_points(run_workload(workload, POSIX_WEAK)))
+        keys = sorted({write.key for write in workload})
+        for failure in report.failures:
+            point = points[failure.crash_point]
+            db = DB.open(SimFS(POSIX_WEAK, point.disk.crash_image(failure.choice)))
+            state = {key: db.get(key) for key in keys}
+            assert check(workload, point.issued, point.synced, state) == failure.violation

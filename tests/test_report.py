@@ -44,10 +44,10 @@ def test_script_passes_on_the_correct_database() -> None:
 
 
 def test_script_fails_with_the_planted_bug() -> None:
-    result = run_script("--seed", "2", "--writes", "8", "--plant-m1")
+    result = run_script("--seed", "2", "--writes", "8", "--bug", "M1")
     assert result.returncode == 1
     assert "I1 durability" in result.stdout
     assert (
-        run_script("--seed", "2", "--writes", "8", "--plant-m1", "--model", "strict").returncode
+        run_script("--seed", "2", "--writes", "8", "--bug", "M1", "--model", "strict").returncode
         == 0
     )

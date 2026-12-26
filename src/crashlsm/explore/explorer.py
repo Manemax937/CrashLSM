@@ -25,7 +25,7 @@ class Failure:
 class Report:
     crash_points: int = 0
     images: int = 0
-    skipped: int = 0  # images not checked because a crash point had more than `limit`
+    skipped: int = 0
     failures: list[Failure] = field(default_factory=list)
 
 
