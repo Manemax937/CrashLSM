@@ -51,3 +51,13 @@ def test_script_fails_with_the_planted_bug() -> None:
         run_script("--seed", "2", "--writes", "8", "--bug", "M1", "--model", "strict").returncode
         == 0
     )
+
+
+def test_script_reports_nested_crashes() -> None:
+    result = run_script("--seed", "2", "--writes", "8", "--nested")
+    assert result.returncode == 0
+    assert "recoveries re-crashed" in result.stdout
+    failing = run_script("--seed", "2", "--writes", "8", "--nested", "--bug", "N1")
+    assert failing.returncode == 1
+    assert "I6 usable after recovery" in failing.stdout
+    assert "after a first crash at point" in failing.stdout

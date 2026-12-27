@@ -3,6 +3,7 @@
     python scripts/check_setup.py
 
 Run it from the repo root after every piece. It changes nothing.
+Current as of: Step 3, piece 4b.
 """
 
 import ast
@@ -15,13 +16,14 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-EXPECTED_TESTS = 74
+EXPECTED_TESTS = 87
 
+# file -> text it must contain (proves it is the current version)
 MUST_HAVE = {
     "src/crashlsm/vfs/interface.py": "class VFS",
     "src/crashlsm/vfs/models.py": "ADVERSARIAL",
     "src/crashlsm/vfs/simfs.py": "def crash_image",
-    "src/crashlsm/engine/wal.py": 'bugs.active("M5")',
+    "src/crashlsm/engine/wal.py": 'bugs.active("N2")',
     "src/crashlsm/engine/bugs.py": "def planted",
     "src/crashlsm/engine/memtable.py": "class Memtable",
     "src/crashlsm/engine/db.py": "class DB",
@@ -29,12 +31,15 @@ MUST_HAVE = {
     "src/crashlsm/explore/oracle.py": "def short",
     "src/crashlsm/explore/crash_points.py": "def crash_points",
     "src/crashlsm/explore/images.py": "def choices",
-    "src/crashlsm/explore/explorer.py": "def explore",
+    "src/crashlsm/explore/explorer.py": "def explore_run",
+    "src/crashlsm/explore/nested.py": "def explore_nested",
     "src/crashlsm/explore/report.py": "def format_report",
-    "scripts/explore.py": '"--value-size"',
+    "scripts/explore.py": '"--nested"',
     "tests/test_mutants.py": "def test_planted_bug_is_caught",
+    "tests/test_nested.py": "def test_leaving_the_damaged_tail_breaks_i6",
 }
 
+# file -> text it must NOT contain (proves an old version is gone)
 MUST_NOT_HAVE = {
     "scripts/explore.py": "plant-m1",
     "src/crashlsm/explore/report.py": "def explore(",

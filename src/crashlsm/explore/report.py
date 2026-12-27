@@ -31,12 +31,23 @@ def format_report(
         + ("" if report.skipped else "  (every image at every crash point was checked)"),
         f"  violations     : {len(report.failures)}",
     ]
+    if report.nested_runs:
+        lines.insert(
+            4,
+            f"  nested         : {report.nested_runs} recoveries re-crashed, "
+            f"{report.nested_images} more images",
+        )
     for number, failure in enumerate(report.failures[:show], start=1):
         lines += [
             f"  {number}. crash point {failure.crash_point}: {failure.violation.invariant}",
             f"     {failure.violation.detail}",
             f"     persisted: {describe_choice(failure.choice)}",
         ]
+        if failure.parent is not None:
+            point, choice = failure.parent
+            lines.append(
+                f"     after a first crash at point {point} (persisted: {describe_choice(choice)})"
+            )
     if len(report.failures) > show:
         lines.append(f"  ... and {len(report.failures) - show} more")
     if report.failures:

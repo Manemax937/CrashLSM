@@ -52,4 +52,4 @@ def test_planted_restores_state_and_rejects_unknown_names() -> None:
     assert not active("M1")
     with pytest.raises(ValueError), planted("M99"):
         pass
-    assert set(KNOWN) == {"M1", "M4", "M5"}
+    assert set(KNOWN) == {"M1", "M4", "M5", "N1", "N2"}

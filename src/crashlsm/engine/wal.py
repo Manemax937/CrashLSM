@@ -95,9 +95,14 @@ def replay(fs: VFS, file: FileId) -> list[Record]:
             if bugs.active("M5") and bad.end is not None:
                 offset = bad.end  # planted bug: skip the damaged record and carry on
                 continue
-            fs.truncate(file, offset)
+            if not bugs.active("N1"):  # planted bug N1: leave the damaged tail in place
+                fs.truncate(file, offset)
             break
         records.append(record)
+    if bugs.active("N2"):  # planted bug N2: rewrite the whole log in place
+        fs.truncate(file, 0)
+        for record in records:
+            fs.append(file, encode(record))
     fs.fsync(file)
     return records
 
