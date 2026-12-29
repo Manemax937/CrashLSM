@@ -3,7 +3,7 @@
     python scripts/check_setup.py
 
 Run it from the repo root after every piece. It changes nothing.
-Current as of: Step 3, piece 4b.
+Current as of: Step 4, piece 2.
 """
 
 import ast
@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-EXPECTED_TESTS = 87
+EXPECTED_TESTS = 108
 
 # file -> text it must contain (proves it is the current version)
 MUST_HAVE = {
@@ -24,8 +24,10 @@ MUST_HAVE = {
     "src/crashlsm/vfs/models.py": "ADVERSARIAL",
     "src/crashlsm/vfs/simfs.py": "def crash_image",
     "src/crashlsm/engine/wal.py": 'bugs.active("N2")',
-    "src/crashlsm/engine/bugs.py": "def planted",
     "src/crashlsm/engine/memtable.py": "class Memtable",
+    "src/crashlsm/engine/sstable.py": "def read_table",
+    "src/crashlsm/engine/manifest.py": "def write_manifest",
+    "src/crashlsm/engine/bugs.py": '"M3"',
     "src/crashlsm/engine/db.py": "class DB",
     "src/crashlsm/explore/workload.py": "value_size",
     "src/crashlsm/explore/oracle.py": "def short",
@@ -37,6 +39,9 @@ MUST_HAVE = {
     "scripts/explore.py": '"--nested"',
     "tests/test_mutants.py": "def test_planted_bug_is_caught",
     "tests/test_nested.py": "def test_leaving_the_damaged_tail_breaks_i6",
+    "tests/test_manifest.py": "def test_planted_m2_is_not_durable_when_the_call_returns",
+    "tests/test_sstable.py": "def test_changing_any_single_byte_is_detected",
+    "docs/FLUSH.md": "Compaction (merge all tables into one)",
 }
 
 # file -> text it must NOT contain (proves an old version is gone)

@@ -5,6 +5,8 @@ from contextlib import contextmanager
 
 KNOWN = {
     "M1": "write acknowledged before fsync",
+    "M2": "no directory fsync after the manifest rename",
+    "M3": "manifest overwritten in place, no temp file and rename",
     "M4": "log replay ignores the payload checksum",
     "M5": "log replay continues past a corrupt record",
     # Not in the README list: these two only show up when recovery itself is crashed (Step 3).
