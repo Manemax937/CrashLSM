@@ -3,7 +3,7 @@
 from collections.abc import Sequence
 from dataclasses import dataclass
 
-from crashlsm.explore.workload import Write
+from crashlsm.explore.workload import Op, Write, keys_of
 
 type State = dict[bytes, bytes | None]
 
@@ -19,24 +19,23 @@ def short(value: bytes) -> str:
     return repr(value) if len(value) <= 24 else f"{value[:16]!r}... ({len(value)} bytes)"
 
 
-def reference_state(workload: Sequence[Write], n: int) -> State:
-    """What a plain dictionary holds after the first n operations."""
-    state: State = {write.key: None for write in workload}
-    for write in workload[:n]:
-        state[write.key] = write.value
+def reference_state(workload: Sequence[Op], n: int) -> State:
+    """State after n operations; flush and compaction do not change it."""
+    state: State = dict.fromkeys(keys_of(workload))
+    for op in workload[:n]:
+        if isinstance(op, Write):
+            state[op.key] = op.value
     return state
 
 
-def check(
-    workload: Sequence[Write], issued: int, synced: int, recovered: State
-) -> Violation | None:
+def check(workload: Sequence[Op], issued: int, synced: int, recovered: State) -> Violation | None:
     """Judge a recovered state.
 
     `issued` is how many operations had started at the crash. `synced` is the last one that
     was acknowledged as synced. Returns None if the state is allowed.
     """
     for key, value in recovered.items():
-        written = {w.value for w in workload if w.key == key}
+        written = {w.value for w in workload if isinstance(w, Write) and w.key == key}
         if value is not None and value not in written:
             return Violation(
                 "I3 no phantoms", f"{key!r} holds {short(value)}, which was never written to it"

@@ -4,19 +4,19 @@ from collections.abc import Iterator, Mapping, Sequence
 from dataclasses import dataclass
 
 from crashlsm.engine.db import DB
-from crashlsm.explore.workload import Write, apply
+from crashlsm.explore.workload import Op, apply
 from crashlsm.vfs.models import PersistenceModel
 from crashlsm.vfs.simfs import SimFS
 
 
 @dataclass(frozen=True)
 class Run:
-    workload: Sequence[Write]
+    workload: Sequence[Op]
     model: PersistenceModel
     fs: SimFS
     marks: list[tuple[int, int]]  # trace length before and after each operation
     files: Mapping[str, bytes]  # the durable disk the run started from
-    base: Sequence[Write]  # writes that are already durable on that disk
+    base: Sequence[Op]  # writes that are already durable on that disk
 
 
 @dataclass(frozen=True)
@@ -28,10 +28,10 @@ class CrashPoint:
 
 
 def run_workload(
-    workload: Sequence[Write],
+    workload: Sequence[Op],
     model: PersistenceModel,
     files: Mapping[str, bytes] | None = None,
-    base: Sequence[Write] = (),
+    base: Sequence[Op] = (),
 ) -> Run:
     """Start the database on `files` (already durable), then run the workload.
 
@@ -41,9 +41,9 @@ def run_workload(
     fs = SimFS(model, files)
     db = DB.open(fs)
     marks = []
-    for write in workload:
+    for op in workload:
         start = len(fs.trace)
-        apply(db, write)
+        apply(db, op)
         marks.append((start, len(fs.trace)))
     return Run(workload, model, fs, marks, dict(files or {}), tuple(base))
 

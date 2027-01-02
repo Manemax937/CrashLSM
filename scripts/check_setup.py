@@ -3,7 +3,7 @@
     python scripts/check_setup.py
 
 Run it from the repo root after every piece. It changes nothing.
-Current as of: Step 4, piece 2.
+Current as of: Step 4, piece 3.
 """
 
 import ast
@@ -16,7 +16,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / "src"))
 
-EXPECTED_TESTS = 108
+EXPECTED_TESTS = 137
 
 # file -> text it must contain (proves it is the current version)
 MUST_HAVE = {
@@ -28,8 +28,8 @@ MUST_HAVE = {
     "src/crashlsm/engine/sstable.py": "def read_table",
     "src/crashlsm/engine/manifest.py": "def write_manifest",
     "src/crashlsm/engine/bugs.py": '"M3"',
-    "src/crashlsm/engine/db.py": "class DB",
-    "src/crashlsm/explore/workload.py": "value_size",
+    "src/crashlsm/engine/db.py": "def flush",
+    "src/crashlsm/explore/workload.py": "class Flush",
     "src/crashlsm/explore/oracle.py": "def short",
     "src/crashlsm/explore/crash_points.py": "def crash_points",
     "src/crashlsm/explore/images.py": "def choices",
@@ -39,9 +39,20 @@ MUST_HAVE = {
     "scripts/explore.py": '"--nested"',
     "tests/test_mutants.py": "def test_planted_bug_is_caught",
     "tests/test_nested.py": "def test_leaving_the_damaged_tail_breaks_i6",
+    "tests/test_flush.py": "def test_the_correct_engine_passes_with_flushes",
+    "tests/test_compact.py": "def test_compaction_keeps_live_values",
+    "src/crashlsm/explore/fuzz.py": "def fuzz",
+    "src/crashlsm/explore/minimize.py": "def minimize",
+    "src/crashlsm/explore/timeline.py": "def timeline",
+    "src/crashlsm/explore/export.py": "def failure_to_json",
+    "viewer/index.html": "Crash viewer",
+    "viewer/viewer.css": ".timeline",
+    "viewer/viewer.js": "renderDisk",
+    "tests/test_export.py": "def test_export_is_deterministic",
+    "scripts/update_viewer_examples.py": "def example",
     "tests/test_manifest.py": "def test_planted_m2_is_not_durable_when_the_call_returns",
     "tests/test_sstable.py": "def test_changing_any_single_byte_is_detected",
-    "docs/FLUSH.md": "Compaction (merge all tables into one)",
+    "docs/FLUSH.md": "Why step 4 has no directory sync",
 }
 
 # file -> text it must NOT contain (proves an old version is gone)

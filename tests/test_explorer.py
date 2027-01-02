@@ -6,7 +6,7 @@ from crashlsm.explore.crash_points import crash_points, run_workload
 from crashlsm.explore.explorer import explore
 from crashlsm.explore.images import choices, total
 from crashlsm.explore.oracle import check
-from crashlsm.explore.workload import Write, generate
+from crashlsm.explore.workload import Write, generate, keys_of
 from crashlsm.vfs.models import ADVERSARIAL, POSIX_WEAK, PersistenceModel
 from crashlsm.vfs.simfs import SECTOR, SimFS
 
@@ -65,7 +65,7 @@ def test_a_failure_can_be_rebuilt_from_its_crash_point_and_choice() -> None:
         report = explore(workload, POSIX_WEAK)
         assert report.failures
         points = list(crash_points(run_workload(workload, POSIX_WEAK)))
-        keys = sorted({write.key for write in workload})
+        keys = keys_of(workload)
         for failure in report.failures:
             point = points[failure.crash_point]
             db = DB.open(SimFS(POSIX_WEAK, point.disk.crash_image(failure.choice)))

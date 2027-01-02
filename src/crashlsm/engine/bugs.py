@@ -9,6 +9,9 @@ KNOWN = {
     "M3": "manifest overwritten in place, no temp file and rename",
     "M4": "log replay ignores the payload checksum",
     "M5": "log replay continues past a corrupt record",
+    "M6": "new table not fsynced before the manifest names it",
+    "M7": "old tables unlinked before the compaction manifest is durable",
+    "M8": "recovery forgets the sequence numbers already in tables",
     # Not in the README list: these two only show up when recovery itself is crashed (Step 3).
     "N1": "log replay does not cut the damaged tail",
     "N2": "log replay rewrites the log in place instead of just syncing it",

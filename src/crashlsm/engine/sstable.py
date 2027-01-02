@@ -15,6 +15,7 @@ from collections.abc import Iterator, Sequence
 from dataclasses import dataclass
 from zlib import crc32
 
+from crashlsm.engine import bugs
 from crashlsm.vfs.interface import VFS, FileId
 
 INDEX_EVERY = 16
@@ -66,7 +67,8 @@ def write_table(fs: VFS, name: str, items: Items) -> None:
     """Write a table. When this returns, the file and its name are both durable."""
     file = fs.create(name)
     fs.append(file, encode_table(items))
-    fs.fsync(file)
+    if not bugs.active("M6"):  # planted bug M6: the table's contents are never synced
+        fs.fsync(file)
     fs.fsync_dir()
 
 

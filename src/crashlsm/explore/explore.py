@@ -1,79 +1,71 @@
-"""Crash during recovery (I5) and keep using the database after recovery (I6).
+"""Crash a seeded random workload at every point and report what recovery got wrong.
 
-For some of the disks a first crash can leave, recover, then start a second run from that
-recovered disk. The recovered state counts as already durable (it is the `base`). The second run
-opens the database again, so a crash during that recovery must give the same state (I5), and
-follow-up writes must survive further crashes like any others (I6).
+    python scripts/explore.py --seed 3 --writes 12 --model posix-weak
+    python scripts/explore.py --seed 3 --bug M1             # see a failure report
+    python scripts/explore.py --seed 3 --bug M4 --value-size 300
+    python scripts/explore.py --seed 3 --nested             # also crash during recovery
+    python scripts/explore.py --seed 3 --flushes            # include flush operations
+
+Exit status is 0 if no violation was found, 1 otherwise.
 """
 
-import random
-from collections.abc import Sequence
-from dataclasses import replace
+import argparse
 
-from crashlsm.engine.db import DB
-from crashlsm.explore.crash_points import crash_points, run_workload
-from crashlsm.explore.explorer import Report, explore_run
-from crashlsm.explore.images import choices
-from crashlsm.explore.oracle import Violation
-from crashlsm.explore.workload import Write, from_keys
-from crashlsm.vfs.models import PersistenceModel
-from crashlsm.vfs.simfs import SimFS
+from crashlsm.engine.bugs import KNOWN, planted
+from crashlsm.explore.explorer import explore
+from crashlsm.explore.nested import explore_nested
+from crashlsm.explore.report import format_report
+from crashlsm.explore.workload import Write, generate
+from crashlsm.vfs.models import ADVERSARIAL, POSIX_WEAK, STRICT
+
+MODELS = {model.name: model for model in (STRICT, POSIX_WEAK, ADVERSARIAL)}
 
 
-def relabel(violation: Violation, *, during_recovery: bool) -> Violation:
-    """Name a nested failure by what it means.
+def main() -> int:
+    parser = argparse.ArgumentParser(description=(__doc__ or "").splitlines()[0])
+    parser.add_argument("--seed", type=int, default=0)
+    parser.add_argument("--writes", type=int, default=12)
+    parser.add_argument("--keys", type=int, default=4)
+    parser.add_argument("--value-size", type=int, default=0, help="pad values to this many bytes")
+    parser.add_argument("--model", choices=sorted(MODELS), default="posix-weak")
+    parser.add_argument("--limit", type=int, default=4096, help="most images per crash point")
+    parser.add_argument("--bug", action="append", default=[], choices=sorted(KNOWN))
+    parser.add_argument("--flushes", action="store_true", help="add flush operations")
+    parser.add_argument("--nested", action="store_true", help="also crash during recovery")
+    parser.add_argument("--show-workload", action="store_true")
+    args = parser.parse_args()
 
-    During recovery any change to the state breaks I5, whatever the oracle called it, because the
-    oracle only knows the recovered state. After recovery, a lost or reordered write breaks I6.
-    """
-    if violation.invariant.startswith("I4"):
-        return violation
-    if during_recovery:
-        return Violation("I5 idempotent recovery", violation.detail)
-    if violation.invariant.startswith(("I1", "I2")):
-        return Violation("I6 usable after recovery", violation.detail)
-    return violation
+    workload = generate(args.seed, args.writes, args.keys, args.value_size, args.flushes)
+    if args.show_workload:
+        for number, op in enumerate(workload, start=1):
+            if not isinstance(op, Write):
+                print(f"  op {number:<3} flush")
+                continue
+            what = "delete" if op.value is None else f"put {op.value[:6].decode()}..."
+            sync = "  (sync)" if op.sync else ""
+            print(f"  op {number:<3} {what:<14} key {op.key.decode()}{sync}")
+    with planted(*args.bug):
+        model = MODELS[args.model]
+        if args.nested:
+            report = explore_nested(
+                workload,
+                model,
+                limit=args.limit,
+                seed=args.seed,
+                value_size=args.value_size,
+                flushes=args.flushes,
+            )
+        else:
+            report = explore(workload, model, limit=args.limit, seed=args.seed)
+    if args.bug:
+        print(f"planted bugs: {', '.join(args.bug)}")
+    print(
+        format_report(
+            report, model=args.model, seed=args.seed, writes=args.writes, limit=args.limit
+        )
+    )
+    return 1 if report.failures else 0
 
 
-def explore_nested(
-    workload: Sequence[Write],
-    model: PersistenceModel,
-    *,
-    limit: int = 4096,
-    seed: int = 0,
-    per_point: int = 3,
-    nested_limit: int = 64,
-    followup: int = 3,
-    value_size: int = 0,
-) -> Report:
-    """Explore the workload, then nest on `per_point` sampled disks at every crash point."""
-    run = run_workload(workload, model)
-    report = explore_run(run, limit=limit, seed=seed)
-    keys = sorted({write.key for write in workload})
-    rng = random.Random(seed)
-    for point in crash_points(run):
-        picks = choices(point.disk, limit, seed * 1_000_003 + point.k)
-        for choice in rng.sample(picks, min(per_point, len(picks))):
-            files = point.disk.crash_image(choice)
-            try:
-                db = DB.open(SimFS(model, files))
-            except Exception:
-                continue  # already reported as I4 by the first exploration
-            recovered = {key: db.get(key) for key in keys}
-            base = [Write(key, value, sync=True) for key, value in recovered.items()]
-            seed2 = seed * 1_000_003 + point.k
-            more = from_keys(seed2, followup, keys, value_size, prefix="w")
-            nested = run_workload(more, model, files, base)
-            during_open = nested.marks[0][0]  # trace length once recovery has finished
-            sub = explore_run(nested, limit=nested_limit, seed=seed2)
-            report.nested_runs += 1
-            report.nested_images += sub.images
-            report.skipped += sub.skipped
-            for failure in sub.failures:
-                violation = relabel(
-                    failure.violation, during_recovery=failure.crash_point <= during_open
-                )
-                report.failures.append(
-                    replace(failure, violation=violation, parent=(point.k, choice))
-                )
-    return report
+if __name__ == "__main__":
+    raise SystemExit(main())

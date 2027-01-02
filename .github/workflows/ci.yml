@@ -22,3 +22,30 @@ jobs:
       - run: ruff format --check .
       - run: mypy
       - run: pytest
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: python -m pip install -e ".[dev]"
+      - run: python scripts/check_setup.py
+      - run: ruff format --check .
+      - run: ruff check .
+      - run: mypy
+      - run: pytest -q
+      - run: python scripts/explore.py --seed 3 --writes 12 --flushes --compacts --model posix-weak --limit 256
+      - run: python scripts/update_viewer_examples.py --check
+      - run: python scripts/mutation_report.py --json > mutation-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: crashlsm-mutation-report
+          path: mutation-report.json

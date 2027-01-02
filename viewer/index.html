@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="color-scheme" content="light">
+    <title>CrashLSM Viewer</title>
+    <link rel="stylesheet" href="viewer.css">
+    <script src="examples/m2.js" defer></script>
+    <script src="viewer.js" defer></script>
+  </head>
+  <body>
+    <main>
+      <header class="page-header">
+        <div>
+          <p class="eyebrow">CrashLSM · failure replay</p>
+          <h1>Crash viewer</h1>
+          <p id="subtitle">Loading failure data…</p>
+        </div>
+        <label class="file-picker">
+          Load failure.json
+          <input id="file-input" type="file" accept=".json,application/json">
+        </label>
+      </header>
+
+      <section id="error-panel" class="error-panel" role="alert" hidden></section>
+
+      <section class="summary-grid" aria-label="Failure summary">
+        <article class="panel meta-panel">
+          <h2>Failure</h2>
+          <dl id="metadata"></dl>
+        </article>
+        <article class="panel verdict-panel">
+          <h2>Verdict</h2>
+          <p id="invariant" class="invariant"></p>
+          <p id="message" class="verdict-message"></p>
+          <div id="state-comparison"></div>
+        </article>
+      </section>
+
+      <section class="panel timeline-panel">
+        <div class="section-heading">
+          <div>
+            <h2>Timeline</h2>
+            <p>Use the slider or arrow keys to inspect each completed disk operation.</p>
+          </div>
+          <label class="image-control">
+            Crash image
+            <select id="image-mode">
+              <option value="failure">Failing image</option>
+              <option value="lost">Lose all pending changes</option>
+            </select>
+          </label>
+        </div>
+        <div class="slider-row">
+          <label for="timeline-slider">Inspect after trace step</label>
+          <input id="timeline-slider" type="range" min="0" max="0" value="0">
+          <output id="step-output" for="timeline-slider">0</output>
+        </div>
+        <div class="legend" aria-label="Disk state legend">
+          <span><b class="state-chip durable">D</b> durable</span>
+          <span><b class="state-chip memory">M</b> memory only</span>
+          <span><b class="state-chip lost">L</b> lost in crash image</span>
+          <span class="ack-legend">✓ ACK · acknowledged sync write</span>
+        </div>
+        <ol id="timeline" class="timeline"></ol>
+      </section>
+
+      <section class="panel disk-panel">
+        <div class="section-heading">
+          <div>
+            <h2>Disk image</h2>
+            <p id="disk-caption">Sector and directory-entry persistence at the selected step.</p>
+          </div>
+        </div>
+        <div id="disk" class="disk" aria-live="polite"></div>
+      </section>
+      <footer>CrashLSM Viewer · offline replay · no workload execution in the browser</footer>
+    </main>
+  </body>
+</html>

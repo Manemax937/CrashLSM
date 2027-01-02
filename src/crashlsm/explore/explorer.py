@@ -7,7 +7,7 @@ from crashlsm.engine.db import DB
 from crashlsm.explore.crash_points import Run, crash_points, run_workload
 from crashlsm.explore.images import Choice, choices, total
 from crashlsm.explore.oracle import Violation, check
-from crashlsm.explore.workload import Write
+from crashlsm.explore.workload import Op, keys_of
 from crashlsm.vfs.models import PersistenceModel
 from crashlsm.vfs.simfs import SimFS
 
@@ -37,20 +37,20 @@ class Report:
 
 
 def explore(
-    workload: Sequence[Write],
+    workload: Sequence[Op],
     model: PersistenceModel,
     *,
     limit: int = 4096,
     seed: int = 0,
     files: Mapping[str, bytes] | None = None,
-    base: Sequence[Write] = (),
+    base: Sequence[Op] = (),
 ) -> Report:
     return explore_run(run_workload(workload, model, files, base), limit=limit, seed=seed)
 
 
 def explore_run(run: Run, *, limit: int, seed: int) -> Report:
     full = [*run.base, *run.workload]
-    keys = sorted({write.key for write in full})
+    keys = keys_of(full)
     report = Report()
     for point in crash_points(run):
         report.crash_points += 1

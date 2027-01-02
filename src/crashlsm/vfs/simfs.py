@@ -1,6 +1,7 @@
 import hashlib
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass, field
+from typing import TypedDict
 
 from crashlsm.vfs.interface import FileId
 from crashlsm.vfs.models import POSIX_WEAK, Filler, PersistenceModel
@@ -46,6 +47,18 @@ class Slot:
 
 
 Choice = Mapping[Slot, int]
+
+
+class VisualFile(TypedDict):
+    file_id: int
+    sectors: list[str]
+    size: int
+    size_state: str
+    in_dir: str
+
+
+class VisualSnapshot(TypedDict):
+    files: dict[str, VisualFile]
 
 
 @dataclass
@@ -249,6 +262,63 @@ class SimFS:
         return {slot: count - 1 for slot, count in self.slots().items()}
 
     def crash_image(self, choice: Choice) -> dict[str, bytes]:
+        names = self._names_for_choice(choice)
+        return {name: self._content(file, choice) for name, file in sorted(names.items())}
+
+    def visual_snapshot(self, choice: Choice | None = None) -> VisualSnapshot:
+        """Return a read-only, display-oriented view of file and namespace persistence."""
+        selected = self._names if choice is None else self._names_for_choice(choice)
+        candidates = set(self._names) | set(self._durable_names) | set(selected)
+        files: dict[str, VisualFile] = {}
+        for name in sorted(candidates):
+            file = selected.get(name)
+            if file is None:
+                file = self._names.get(name, self._durable_names.get(name))
+            if file is None:
+                continue
+            state = self._files[file]
+            if choice is None:
+                content = bytes(state.volatile)
+                durable = state.durable
+                size_state = "D" if len(content) == len(durable) else "M"
+                sector_count = (max(len(content), len(durable)) + SECTOR - 1) // SECTOR
+                sectors = [
+                    "D"
+                    if content[i * SECTOR : (i + 1) * SECTOR]
+                    == durable[i * SECTOR : (i + 1) * SECTOR]
+                    else "M"
+                    for i in range(sector_count)
+                ]
+                in_dir = (
+                    "D"
+                    if self._durable_names.get(name) == file
+                    else "M"
+                    if self._names.get(name) == file
+                    else "D"
+                )
+            else:
+                content = self._content(file, choice)
+                volatile = bytes(state.volatile)
+                size_state = "D" if len(content) == len(volatile) else "L"
+                sector_count = (max(len(content), len(volatile)) + SECTOR - 1) // SECTOR
+                sectors = [
+                    "D"
+                    if content[i * SECTOR : (i + 1) * SECTOR]
+                    == volatile[i * SECTOR : (i + 1) * SECTOR]
+                    else "L"
+                    for i in range(sector_count)
+                ]
+                in_dir = "D" if selected.get(name) == file else "L"
+            files[name] = {
+                "file_id": int(file),
+                "sectors": sectors,
+                "size": len(content),
+                "size_state": size_state,
+                "in_dir": in_dir,
+            }
+        return {"files": files}
+
+    def _names_for_choice(self, choice: Choice) -> dict[str, FileId]:
         slots = self.slots()
         if choice.keys() != slots.keys():
             raise ValueError("choice must decide every pending slot and no others")
@@ -263,7 +333,7 @@ class SimFS:
                 persisted = choice[Slot("name", index=i)] == 1
             if persisted:
                 change.apply(names)
-        return {name: self._content(file, choice) for name, file in sorted(names.items())}
+        return names
 
     def _content(self, file: FileId, choice: Choice) -> bytes:
         state = self._files[file]

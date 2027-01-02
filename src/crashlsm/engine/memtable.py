@@ -5,7 +5,7 @@ class Memtable:
     def apply(self, key: bytes, value: bytes | None) -> None:
         self._data[key] = value
 
-    def __continue__(self, key: bytes) -> bool:
+    def __contains__(self, key: bytes) -> bool:
         return key in self._data
 
     def get(self, key: bytes) -> bytes | None:

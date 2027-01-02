@@ -15,7 +15,7 @@ from crashlsm.explore.crash_points import crash_points, run_workload
 from crashlsm.explore.explorer import Report, explore_run
 from crashlsm.explore.images import choices
 from crashlsm.explore.oracle import Violation
-from crashlsm.explore.workload import Write, from_keys
+from crashlsm.explore.workload import Op, Write, from_keys, keys_of
 from crashlsm.vfs.models import PersistenceModel
 from crashlsm.vfs.simfs import SimFS
 
@@ -36,7 +36,7 @@ def relabel(violation: Violation, *, during_recovery: bool) -> Violation:
 
 
 def explore_nested(
-    workload: Sequence[Write],
+    workload: Sequence[Op],
     model: PersistenceModel,
     *,
     limit: int = 4096,
@@ -45,11 +45,13 @@ def explore_nested(
     nested_limit: int = 64,
     followup: int = 3,
     value_size: int = 0,
+    flushes: bool = False,
+    compacts: bool = False,
 ) -> Report:
     """Explore the workload, then nest on `per_point` sampled disks at every crash point."""
     run = run_workload(workload, model)
     report = explore_run(run, limit=limit, seed=seed)
-    keys = sorted({write.key for write in workload})
+    keys = keys_of(workload)
     rng = random.Random(seed)
     for point in crash_points(run):
         picks = choices(point.disk, limit, seed * 1_000_003 + point.k)
@@ -62,7 +64,15 @@ def explore_nested(
             recovered = {key: db.get(key) for key in keys}
             base = [Write(key, value, sync=True) for key, value in recovered.items()]
             seed2 = seed * 1_000_003 + point.k
-            more = from_keys(seed2, followup, keys, value_size, prefix="w")
+            more = from_keys(
+                seed2,
+                followup,
+                keys,
+                value_size,
+                prefix="w",
+                flushes=flushes,
+                compacts=compacts,
+            )
             nested = run_workload(more, model, files, base)
             during_open = nested.marks[0][0]  # trace length once recovery has finished
             sub = explore_run(nested, limit=nested_limit, seed=seed2)

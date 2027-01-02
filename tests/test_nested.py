@@ -3,11 +3,12 @@
 import pytest
 
 from crashlsm.engine.bugs import planted
-from crashlsm.engine.wal import Record, encode
+from crashlsm.engine.db import DB
 from crashlsm.explore.explorer import Report, explore
 from crashlsm.explore.nested import explore_nested
 from crashlsm.explore.workload import Write, generate
 from crashlsm.vfs.models import ADVERSARIAL, POSIX_WEAK, STRICT, PersistenceModel
+from crashlsm.vfs.simfs import SimFS
 
 
 def sweep(model: PersistenceModel, size: int = 0) -> list[Report]:
@@ -54,7 +55,9 @@ def test_a_nested_failure_remembers_the_first_crash() -> None:
 
 
 def test_a_run_can_start_from_a_recovered_disk() -> None:
-    disk = {"wal": encode(Record(1, b"a", b"1"))}
+    fs = SimFS()
+    DB.open(fs).put(b"a", b"1", sync=True)
+    disk = fs.crash_image(fs.nothing_persisted())
     base = [Write(b"a", b"1", sync=True)]
     more = [Write(b"b", b"2", sync=True)]
     assert explore(more, POSIX_WEAK, files=disk, base=base).failures == []
